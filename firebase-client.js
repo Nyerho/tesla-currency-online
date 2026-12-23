@@ -3,9 +3,18 @@ import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWith
 import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 import { getStorage } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-storage.js";
 
-const firebaseConfig = { apiKey: "AIzaSyAgxhdhb2DXtcfsq6EfTyme8ulavl9bB0I", authDomain: "tsxx-1f467.firebaseapp.com", projectId: "tsxx-1f467", storageBucket: "tsxx-1f467.firebasestorage.app", messagingSenderId: "1060122942563", appId: "1:1060122942563:web:003d111db56333d545ac56", measurementId: "G-6KERNYV6MT" };
-const GOD_ADMIN_UID = "pJHXvt6VTYVFRlAgxAcZugD3QyG2";
-const GOD_ADMIN_EMAIL = "admin@tsx.xyz";
+const runtimeConfig = globalThis.TESLA_RUNTIME_CONFIG || {};
+const firebaseConfig = {
+  apiKey: runtimeConfig.firebaseApiKey || "AIzaSyALAIX_74JqIeRQBMjxqHFtKO6PsT4Msdw",
+  authDomain: runtimeConfig.firebaseAuthDomain || "tsproject-9a830.firebaseapp.com",
+  projectId: runtimeConfig.firebaseProjectId || "tsproject-9a830",
+  storageBucket: runtimeConfig.firebaseStorageBucket || "tsproject-9a830.firebasestorage.app",
+  messagingSenderId: runtimeConfig.firebaseMessagingSenderId || "829203458086",
+  appId: runtimeConfig.firebaseAppId || "1:829203458086:web:b7273af016c534682ddee7",
+  measurementId: runtimeConfig.firebaseMeasurementId || "G-PK3KBVKV8L"
+};
+const GOD_ADMIN_UID = runtimeConfig.firebaseGodAdminUid || "";
+const GOD_ADMIN_EMAIL = runtimeConfig.firebaseGodAdminEmail || "";
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);

@@ -1,30 +1,84 @@
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
-    function isGodAdmin() { return signedIn() && request.auth.uid == 'pJHXvt6VTYVFRlAgxAcZugD3QyG2' && request.auth.token.email == 'admin@tsx.xyz'; }
-    function adminDoc() { return /databases/$(database)/documents/admins/$(request.auth.uid); }
-    function isActiveAdmin() { return signedIn() && exists(adminDoc()) && get(adminDoc()).data.active == true; }
-    function owns(uid) { return signedIn() && request.auth.uid == uid; }
-    function ownsRecord() { return signedIn() && (resource.data.userId == request.auth.uid || resource.data.uid == request.auth.uid); }
+    function isGodAdmin() {
+      return signedIn()
+        && request.auth.uid == 'jHQtCQRqJeSRw2bRkrVGFjPTLkI3';
+    }
+    function adminDocument() { return /databases/$(database)/documents/admins/$(request.auth.uid); }
+    function isActiveAdmin() {
+      return signedIn() && exists(adminDocument()) && get(adminDocument()).data.active == true;
+    }
+    function isAdmin() { return isGodAdmin() || isActiveAdmin(); }
+    function ownsUserId(userId) { return signedIn() && request.auth.uid == userId; }
+    function ownsExistingRecord() {
+      return signedIn() && (resource.data.userId == request.auth.uid || resource.data.uid == request.auth.uid);
+    }
+    function ownsNewRecord() {
+      return signedIn() && (request.resource.data.userId == request.auth.uid || request.resource.data.uid == request.auth.uid);
+    }
+
     match /admins/{adminId} {
-      allow read: if isActiveAdmin() || isGodAdmin();
-      allow create: if isGodAdmin() && adminId == request.auth.uid && request.resource.data.role == 'god_admin' && request.resource.data.active == true;
+      allow read: if isAdmin();
+      allow create: if isGodAdmin() && adminId == request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.active == true
+        && request.resource.data.role == 'god_admin';
       allow update: if isGodAdmin();
       allow delete: if isGodAdmin() && adminId != request.auth.uid;
     }
+
     match /users/{userId} {
-      allow read: if owns(userId) || isActiveAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
-      allow create: if owns(userId) || isGodAdmin();
-      allow update: if isGodAdmin() || (owns(userId) && request.resource.data.uid == resource.data.uid && request.resource.data.role == resource.data.role && request.resource.data.status == resource.data.status && request.resource.data.kycStatus == resource.data.kycStatus);
+      allow read: if isAdmin() || ownsUserId(userId);
+      allow create: if isAdmin() || (ownsUserId(userId)
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.role == 'user'
+        && request.resource.data.status == 'active'
+        && request.resource.data.kycStatus == 'pending');
+      allow update: if isAdmin() || (ownsUserId(userId)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.kycStatus == resource.data.kycStatus);
       allow delete: if isGodAdmin();
     }
-    match /auditLogs/{logId} { allow read: if isActiveAdmin(); allow create: if isActiveAdmin(); allow update, delete: if false; }
-    match /{collection}/{docId} {
-      allow read: if isActiveAdmin() || ownsRecord();
-      allow create: if isGodAdmin() || (signedIn() && request.resource.data.userId == request.auth.uid);
-      allow update: if isActiveAdmin() || isGodAdmin();
-      allow delete: if isGodAdmin();
+
+    match /investments/{investmentId} {
+      allow read: if isAdmin() || ownsExistingRecord();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /deposits/{depositId} {
+      allow read: if isAdmin() || ownsExistingRecord();
+      allow create: if ownsNewRecord() && request.resource.data.status == 'pending';
+      allow update, delete: if isAdmin();
+    }
+
+    match /withdrawals/{withdrawalId} {
+      allow read: if isAdmin() || ownsExistingRecord();
+      allow create: if ownsNewRecord() && request.resource.data.status == 'pending';
+      allow update, delete: if isAdmin();
+    }
+
+    match /trades/{tradeId} {
+      allow read: if isAdmin() || ownsExistingRecord();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /auditLogs/{logId} {
+      allow read, create: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    match /siteContent/{contentId} {
+      allow read: if signedIn();
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

@@ -1,9 +1,9 @@
 {
-  "documentId": "pJHXvt6VTYVFRlAgxAcZugD3QyG2",
+  "documentId": "REPLACE_WITH_NEW_ADMIN_USER_UID",
   "collection": "admins",
   "fields": {
-    "uid": "pJHXvt6VTYVFRlAgxAcZugD3QyG2",
-    "email": "admin@tsx.xyz",
+    "uid": "REPLACE_WITH_NEW_ADMIN_USER_UID",
+    "email": "REPLACE_WITH_NEW_ADMIN_EMAIL",
     "role": "god_admin",
     "active": true,
     "permissions": ["*"],

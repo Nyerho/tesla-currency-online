@@ -1,40 +1,50 @@
-# TeslaBroker static site
+# Tesla Currency Online
 
-This repository is a static multi-page website. Cloudflare Pages serves the HTML, CSS, JavaScript, and assets directly; Firebase remains the browser-side authentication and Firestore backend.
+This repository is a static multi-page website. Cloudflare Pages serves the HTML, CSS, JavaScript, and assets directly; Firebase remains the browser-side authentication, Firestore, and Storage backend.
 
 ## Deploy with Cloudflare Pages
 
-Create a Pages project from this repository with the following settings:
+Use these settings:
 
-- **Framework preset:** None
+- **Framework preset:** None / Other
 - **Root directory:** `/`
-- **Build command:** leave blank
-- **Build output directory:** `/` (the repository root)
+- **Build command:** `bash build-static.sh`
+- **Build output directory:** `dist`
 
-No Node.js build step is required. Cloudflare Pages automatically reads the root-level [`_headers`](_headers) file during deployment and provides clean URLs for the HTML pages.
+The build script reads the Cloudflare Pages variables listed below, creates `dist/runtime-config.js`, and injects it into every HTML page before Firebase modules load.
 
-Cloudflare Pages clean URLs serve `/dashboard`, `/login`, `/register`, and the other page paths directly from their corresponding `.html` files. The root URL is served by `index.html` automatically. There are no custom HTML rewrites because rewriting a clean URL back to `.html` creates a redirect loop on Pages.
+## Cloudflare variables
 
-## Firebase configuration
+Set these for both Production and Preview:
 
-Firebase is initialized in `firebase-client.js` using the web configuration for project `tsxx-1f467`. Browser Firebase configuration is not a server secret. Do not add Firebase Admin credentials, service-account JSON, or private keys to this repository or to client-side Cloudflare environment variables.
+```env
+FIREBASE_API_KEY=...
+FIREBASE_AUTH_DOMAIN=...
+FIREBASE_PROJECT_ID=...
+FIREBASE_STORAGE_BUCKET=...
+FIREBASE_MESSAGING_SENDER_ID=...
+FIREBASE_APP_ID=...
+FIREBASE_MEASUREMENT_ID=...
+FIREBASE_GOD_ADMIN_UID=...
+FIREBASE_GOD_ADMIN_EMAIL=...
+```
 
-The current site does not contain a server/API layer. If server-side Firestore access is added later, it must be implemented separately as a Cloudflare Worker or another protected service rather than exposing Admin SDK credentials in Pages assets.
+The Firebase Web App values are client-visible configuration, not service-account secrets. Never add a Firebase Admin SDK private key or service-account JSON to Pages assets or browser code.
+
+## Firebase setup
+
+Deploy `firestore/firestore.rules` to the new Firebase project. Create the first administrator document in `admins/{FIREBASE_GOD_ADMIN_UID}` with `active: true`. The administrator document ID must match the Firebase Auth user UID. The admin UI uses that document to authorize access to `admin.html`.
 
 ## Local verification
-
-From the repository root:
 
 ```sh
 python3 -m http.server 4173
 ```
 
-Then verify the root page and clean aliases:
+For a Cloudflare-style package check:
 
 ```sh
-curl -I http://127.0.0.1:4173/
-curl -I http://127.0.0.1:4173/login.html
-curl -I http://127.0.0.1:4173/register.html
+./build-static.sh
+find dist -maxdepth 1 -type f | sort
+rm -rf dist
 ```
-
-Python’s simple server does not provide Cloudflare Pages clean-URL behavior; verify clean URLs in a Cloudflare Pages preview/deployment.
