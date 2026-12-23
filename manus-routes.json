@@ -1,0 +1,18 @@
+{
+  "routes": [
+    {"path":"/","title":"Tesla Currency Online"},
+    {"path":"/index.html","title":"Tesla Currency Online"},
+    {"path":"/dashboard.html","title":"My Account"},
+    {"path":"/markets.html","title":"Markets"},
+    {"path":"/make-investment.html","title":"Make an Investment"},
+    {"path":"/track-investment.html","title":"Track Investments"},
+    {"path":"/wallet.html","title":"Wallet"},
+    {"path":"/deposit.html","title":"Deposit"},
+    {"path":"/withdraw.html","title":"Withdraw"},
+    {"path":"/transactions.html","title":"Transactions"},
+    {"path":"/profile.html","title":"Profile"},
+    {"path":"/security.html","title":"Security"},
+    {"path":"/login.html","title":"Log in"},
+    {"path":"/register.html","title":"Register"}
+  ]
+}

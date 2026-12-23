@@ -1,0 +1,13 @@
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# Firebase credentials and local CLI state
+firebase-service-account*.json
+*-firebase-adminsdk-*.json
+service-account*.json
+.firebase/
+
+# Local preview and generated logs
+.DS_Store

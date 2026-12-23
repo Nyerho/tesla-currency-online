@@ -1,0 +1,14 @@
+{
+  "documentId": "pJHXvt6VTYVFRlAgxAcZugD3QyG2",
+  "collection": "admins",
+  "fields": {
+    "uid": "pJHXvt6VTYVFRlAgxAcZugD3QyG2",
+    "email": "admin@tsx.xyz",
+    "role": "god_admin",
+    "active": true,
+    "permissions": ["*"],
+    "firstName": "God",
+    "lastName": "Admin"
+  },
+  "note": "The Firebase Auth account must already exist. Never store the password in this file or in the repository."
+}

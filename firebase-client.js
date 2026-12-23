@@ -1,0 +1,116 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, deleteUser } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+import { getStorage } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-storage.js";
+
+const firebaseConfig = { apiKey: "AIzaSyAgxhdhb2DXtcfsq6EfTyme8ulavl9bB0I", authDomain: "tsxx-1f467.firebaseapp.com", projectId: "tsxx-1f467", storageBucket: "tsxx-1f467.firebasestorage.app", messagingSenderId: "1060122942563", appId: "1:1060122942563:web:003d111db56333d545ac56", measurementId: "G-6KERNYV6MT" };
+const GOD_ADMIN_UID = "pJHXvt6VTYVFRlAgxAcZugD3QyG2";
+const GOD_ADMIN_EMAIL = "admin@tsx.xyz";
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const storage = getStorage(app);
+
+const formData = (form) => Object.fromEntries(new FormData(form).entries());
+const showMessage = (text, isError = false) => {
+  let el = document.querySelector('[data-firebase-message]');
+  if (!el) {
+    el = document.createElement('p');
+    el.dataset.firebaseMessage = 'true';
+    el.style.cssText = 'margin:12px 0;padding:10px 12px;border-radius:10px;background:#f6f3ee;color:#191919';
+    document.querySelector('form')?.prepend(el);
+  }
+  el.textContent = text;
+  el.style.color = isError ? '#b3132b' : '#156b3a';
+};
+
+async function provisionUser(user, profile = {}) {
+  return setDoc(doc(db, 'users', user.uid), {
+    uid: user.uid,
+    email: user.email || '',
+    username: profile.username || '',
+    phone: profile.phone || '',
+    gender: profile.gender || '',
+    country: profile.country || '',
+    accountType: profile.accountType || '',
+    role: 'user',
+    status: 'active',
+    kycStatus: 'pending',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  }, { merge: true });
+}
+
+async function bootstrapGodAdmin(user) {
+  if (user.uid !== GOD_ADMIN_UID || user.email?.toLowerCase() !== GOD_ADMIN_EMAIL) return false;
+  await setDoc(doc(db, 'admins', GOD_ADMIN_UID), {
+    uid: GOD_ADMIN_UID, email: GOD_ADMIN_EMAIL, role: 'god_admin', active: true,
+    permissions: ['*'], firstName: 'God', lastName: 'Admin',
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+  }, { merge: true });
+  return true;
+}
+
+const loginForm = document.getElementById('loginForm');
+if (loginForm) {
+  loginForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const submit = loginForm.querySelector('[type="submit"]');
+    const data = formData(loginForm);
+    if (submit) { submit.disabled = true; submit.textContent = 'Signing in…'; }
+    try {
+      const credential = await signInWithEmailAndPassword(auth, data.email.trim(), data.password);
+      const isGodAdmin = credential.user.uid === GOD_ADMIN_UID && credential.user.email?.toLowerCase() === GOD_ADMIN_EMAIL;
+      try {
+        if (isGodAdmin) await bootstrapGodAdmin(credential.user);
+        else await provisionUser(credential.user);
+      } catch (profileError) {
+        console.warn('Profile bootstrap deferred:', profileError.code || profileError.message);
+      }
+      window.location.replace(isGodAdmin ? 'admin.html' : 'dashboard.html');
+    } catch (error) {
+      if (submit) { submit.disabled = false; submit.textContent = 'Sign In'; }
+      const code = error.code || '';
+      showMessage(code.includes('invalid-credential') || code.includes('wrong-password') ? 'Invalid email or password.' : error.message, true);
+    }
+  });
+}
+
+const registerForm = document.getElementById('registerForm');
+if (registerForm) {
+  registerForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const data = formData(registerForm);
+    if (data.password !== data.password_confirmation) { showMessage('Passwords do not match.', true); return; }
+    let credential = null;
+    try {
+      credential = await createUserWithEmailAndPassword(auth, data.email.trim(), data.password);
+      await updateProfile(credential.user, { displayName: data.username || '' });
+      await provisionUser(credential.user, data);
+      window.location.replace('dashboard.html');
+    } catch (error) {
+      try { if (auth.currentUser?.uid === credential?.user?.uid) await deleteUser(credential.user); } catch (rollbackError) { console.warn('Registration rollback failed:', rollbackError.code || rollbackError.message); }
+      const code = error.code || '';
+      showMessage(code.includes('email-already-in-use') ? 'An account with this email already exists.' : error.message || 'Registration failed. Please try again.', true);
+    }
+  });
+}
+
+if (location.pathname.endsWith('/admin.html') || location.pathname === '/admin.html') {
+  onAuthStateChanged(auth, async (user) => {
+    if (!user) { window.location.replace('login.html'); return; }
+    try {
+      const adminSnapshot = await getDoc(doc(db, 'admins', user.uid));
+      const admin = adminSnapshot.exists() ? adminSnapshot.data() : null;
+      const allowed = admin?.active === true && (admin.uid === user.uid || adminSnapshot.id === user.uid);
+      if (!allowed) window.location.replace('login.html');
+      else document.querySelectorAll('[data-admin-identity]').forEach((element) => { element.textContent = admin.displayName || `${admin.firstName || ''} ${admin.lastName || ''}`.trim() || admin.email || user.email; });
+    } catch (error) {
+      console.error('Admin Firestore identity check failed:', error);
+      window.location.replace('login.html');
+    }
+  });
+}
+
+export { auth, db, storage, GOD_ADMIN_UID };
+window.TeslaBrokerAuth = { auth, db, storage, GOD_ADMIN_UID };

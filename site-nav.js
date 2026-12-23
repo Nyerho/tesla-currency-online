@@ -1,0 +1,1 @@
+document.addEventListener('DOMContentLoaded', () => { const button=document.querySelector('.menu-button'); const nav=document.querySelector('.desktop-nav'); if (!button || !nav) return; button.addEventListener('click', () => { nav.classList.toggle('is-open'); button.setAttribute('aria-expanded', String(nav.classList.contains('is-open'))); }); });

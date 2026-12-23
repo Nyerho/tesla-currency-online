@@ -1,0 +1,32 @@
+name: Validate static site
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Validate required entry points
+        run: |
+          test -s index.html
+          test -s login.html
+          test -s register.html
+          test -s dashboard.html
+          test -s admin.html
+          test -s firebase-client.js
+          test -s password-toggle.js
+      - name: Validate JavaScript
+        run: |
+          node --check firebase-client.js
+          node --check password-toggle.js
+          node --check admin.js
+          node --check tb-hero.js
+      - name: Reject dead auth destinations
+        run: |
+          ! grep -R -nE 'action="https://teslabroker.com/(login|register)"|https://teslabroker.com/(login|register)' login.html register.html
