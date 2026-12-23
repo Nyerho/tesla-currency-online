@@ -51,13 +51,21 @@ async function provisionUser(user, profile = {}) {
 }
 
 async function bootstrapGodAdmin(user) {
-  if (user.uid !== GOD_ADMIN_UID || user.email?.toLowerCase() !== GOD_ADMIN_EMAIL) return false;
+  if (!GOD_ADMIN_UID || user.uid !== GOD_ADMIN_UID || (GOD_ADMIN_EMAIL && user.email?.toLowerCase() !== GOD_ADMIN_EMAIL)) return false;
   await setDoc(doc(db, 'admins', GOD_ADMIN_UID), {
     uid: GOD_ADMIN_UID, email: GOD_ADMIN_EMAIL, role: 'god_admin', active: true,
     permissions: ['*'], firstName: 'God', lastName: 'Admin',
     createdAt: serverTimestamp(), updatedAt: serverTimestamp()
   }, { merge: true });
   return true;
+}
+
+async function getAdminRecord(user) {
+  const snapshot = await getDoc(doc(db, 'admins', user.uid));
+  if (!snapshot.exists()) return null;
+  const admin = snapshot.data();
+  const matchesUser = admin.uid === user.uid || snapshot.id === user.uid;
+  return admin.active === true && matchesUser ? { id: snapshot.id, ...admin } : null;
 }
 
 const loginForm = document.getElementById('loginForm');
@@ -69,14 +77,18 @@ if (loginForm) {
     if (submit) { submit.disabled = true; submit.textContent = 'Signing in…'; }
     try {
       const credential = await signInWithEmailAndPassword(auth, data.email.trim(), data.password);
-      const isGodAdmin = credential.user.uid === GOD_ADMIN_UID && credential.user.email?.toLowerCase() === GOD_ADMIN_EMAIL;
+      let admin = null;
       try {
-        if (isGodAdmin) await bootstrapGodAdmin(credential.user);
-        else await provisionUser(credential.user);
+        admin = await getAdminRecord(credential.user);
+        if (!admin) {
+          const bootstrapped = await bootstrapGodAdmin(credential.user);
+          if (bootstrapped) admin = await getAdminRecord(credential.user);
+        }
+        if (!admin) await provisionUser(credential.user);
       } catch (profileError) {
         console.warn('Profile bootstrap deferred:', profileError.code || profileError.message);
       }
-      window.location.replace(isGodAdmin ? 'admin.html' : 'dashboard.html');
+      window.location.replace(admin ? 'admin.html' : 'dashboard.html');
     } catch (error) {
       if (submit) { submit.disabled = false; submit.textContent = 'Sign In'; }
       const code = error.code || '';
