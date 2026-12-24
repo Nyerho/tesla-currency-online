@@ -37,6 +37,7 @@ async function provisionUser(user, profile = {}) {
   return setDoc(doc(db, 'users', user.uid), {
     uid: user.uid,
     email: user.email || '',
+    ...(profile.name || profile.fullName ? { name: profile.name || profile.fullName } : {}),
     username: profile.username || '',
     phone: profile.phone || '',
     gender: profile.gender || '',
