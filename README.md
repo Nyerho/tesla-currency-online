@@ -31,6 +31,24 @@ FIREBASE_GOD_ADMIN_EMAIL=...
 
 The Firebase Web App values are client-visible configuration, not service-account secrets. Never add a Firebase Admin SDK private key or service-account JSON to Pages assets or browser code.
 
+## Brevo email notifications
+
+The Cloudflare Pages Function at `functions/api/notifications.js` sends authenticated email notifications through Brevo. The Brevo API key is used only by the server-side function; never put it in JavaScript, `runtime-config.js`, or a committed file.
+
+In **Cloudflare Pages → Settings → Variables and Secrets**, add these values for both Production and Preview:
+
+```env
+BREVO_API_KEY=...          # Secret; paste the API key from Brevo
+BREVO_SENDER_EMAIL=...     # Verified sender address in Brevo
+BREVO_SENDER_NAME=...      # Optional; defaults to Tesla Account Notifications
+```
+
+The function also uses the existing `FIREBASE_API_KEY` and `FIREBASE_PROJECT_ID` settings to validate Firebase ID tokens and look up authorized account records. After adding the Brevo values, redeploy the Pages site so the function can send mail. Before configuration, notification attempts safely return “Brevo is not configured yet”; they do not block sign-in or a transaction.
+
+Notifications are wired for sign-in, new-account welcome, deposit and withdrawal submissions, final deposit/withdrawal/investment decisions, admin main-balance credits/debits, investment profit/loss adjustments, account verification status changes, and withdrawal verification codes. Account email-verification links are sent by Firebase Authentication using its configured email template; Brevo sends the surrounding account and verification-status notices.
+
+Keep Brevo sender authentication/domain configuration current in Brevo. Delivery can only succeed after the sender address has been verified there.
+
 ## Firebase setup
 
 Deploy `firestore/firestore.rules` to the new Firebase project. Create the first administrator document in `admins/{FIREBASE_GOD_ADMIN_UID}` with `active: true`. The administrator document ID must match the Firebase Auth user UID. The admin UI uses that document to authorize access to `admin.html`.

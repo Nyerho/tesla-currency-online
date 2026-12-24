@@ -1,7 +1,8 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, deleteUser } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, deleteUser, sendEmailVerification } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 import { getStorage } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-storage.js";
+import { requestEmailNotification } from './email-notifications.js';
 
 const runtimeConfig = globalThis.TESLA_RUNTIME_CONFIG || {};
 const firebaseConfig = {
@@ -89,6 +90,7 @@ if (loginForm) {
       } catch (profileError) {
         console.warn('Profile bootstrap deferred:', profileError.code || profileError.message);
       }
+      await requestEmailNotification(credential.user, 'sign_in');
       window.location.replace(admin ? 'admin.html' : 'dashboard.html');
     } catch (error) {
       if (submit) { submit.disabled = false; submit.textContent = 'Sign In'; }
@@ -109,6 +111,12 @@ if (registerForm) {
       credential = await createUserWithEmailAndPassword(auth, data.email.trim(), data.password);
       await updateProfile(credential.user, { displayName: data.username || '' });
       await provisionUser(credential.user, data);
+      try {
+        await sendEmailVerification(credential.user, { url: `${location.origin}/login.html` });
+      } catch (verificationError) {
+        console.warn('Firebase verification email could not be sent:', verificationError.code || verificationError.message);
+      }
+      await requestEmailNotification(credential.user, 'account_created');
       window.location.replace('dashboard.html');
     } catch (error) {
       try { if (auth.currentUser?.uid === credential?.user?.uid) await deleteUser(credential.user); } catch (rollbackError) { console.warn('Registration rollback failed:', rollbackError.code || rollbackError.message); }
