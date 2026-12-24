@@ -19,6 +19,7 @@ service cloud.firestore {
     function ownsNewRecord() {
       return signedIn() && (request.resource.data.userId == request.auth.uid || request.resource.data.uid == request.auth.uid);
     }
+    function withdrawalCodeDocument(withdrawalId) { return /databases/$(database)/documents/withdrawalCodes/$(withdrawalId); }
 
     match /admins/{adminId} {
       allow read: if isAdmin();
@@ -58,8 +59,28 @@ service cloud.firestore {
 
     match /withdrawals/{withdrawalId} {
       allow read: if isAdmin() || ownsExistingRecord();
-      allow create: if ownsNewRecord() && request.resource.data.status == 'pending';
-      allow update, delete: if isAdmin();
+      allow create: if ownsNewRecord() && request.resource.data.status == 'pending'
+        && !('verificationCode' in request.resource.data)
+        && request.resource.data.codeVerified == false;
+      allow update: if (isAdmin() && (request.resource.data.status != 'approved'
+          || (resource.data.codeVerified == true
+            && exists(withdrawalCodeDocument(withdrawalId))
+            && get(withdrawalCodeDocument(withdrawalId)).data.code == resource.data.verificationCode)))
+        || (ownsExistingRecord()
+          && resource.data.status == 'pending'
+          && !('verificationCode' in resource.data)
+          && request.resource.data.status == resource.data.status
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['verificationCode', 'codeVerified', 'codeSubmittedAt'])
+          && request.resource.data.codeVerified == true
+          && request.resource.data.verificationCode is string
+          && request.resource.data.verificationCode.matches('^[0-9]{4}$')
+          && exists(withdrawalCodeDocument(withdrawalId))
+          && get(withdrawalCodeDocument(withdrawalId)).data.code == request.resource.data.verificationCode);
+      allow delete: if isAdmin();
+    }
+
+    match /withdrawalCodes/{withdrawalId} {
+      allow read, write: if isAdmin();
     }
 
     match /trades/{tradeId} {
