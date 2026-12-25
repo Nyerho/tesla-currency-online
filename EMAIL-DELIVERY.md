@@ -1,83 +1,82 @@
-# Keep notification emails out of spam
+# Email DNS records (Cloudflare) and spam prevention
 
-Two things control this:
+The domain is on Cloudflare DNS, and the mailboxes are on the Dynadot Email plan.
+Copy each block below into **Cloudflare → your domain → DNS → Records → Add record**.
 
-1. **Sender domain authentication (DNS).** This is the main cause. It is done at Dynadot.
-2. **The message itself.** The code in `functions/api/notifications.js` now sends clean HTML, a plain-text part, a preview line and a Reply-To address.
+In Cloudflare, every CNAME here must be **DNS only** (grey cloud, not orange), or mail checks fail.
 
-## 1. Turn on domain authentication at Dynadot
+Replace `yourdomain.com` with the real domain you send from. In Cloudflare the **Name** field needs only the part before the domain (for example `_dmarc`, not `_dmarc.yourdomain.com`); type `@` for the root.
 
-Use the domain of `BREVO_SENDER_EMAIL` (for example `yourdomain.com`). Do not send from a Gmail, Yahoo or Outlook address: those always land in spam.
+## 1. Dynadot email (your webmail inbox)
 
-### a. SPF (TXT record on the root domain, name `@`)
+These records make the Dynadot mailbox receive mail.
 
-There must be exactly **one** SPF record per domain. Add Brevo to it, keep the parts you already have:
+| Type | Name | Content | Priority | Proxy |
+| --- | --- | --- | --- | --- |
+| MX | `@` | `webhost.dynadot.com` | `0` | DNS only |
+| CNAME | `default._domainkey` | `clients._domainkey.webhost.dynadot.com` | — | DNS only |
 
-```
-v=spf1 include:spf.brevo.com include:spf.dynadot.com ~all
-```
+There must be **only one MX record** on the root. Delete any other MX record first.
 
-If Dynadot is not your mail host, delete the `include:spf.dynadot.com` part.
-If a record already exists, merge the `include:` parts into that one record. Two SPF records break delivery.
+## 2. SPF (one TXT record on the root, `@`)
 
-### b. DKIM (TXT records for Brevo)
-
-In Brevo: **Senders, Domains & Dedicated IPs → Domains → your domain → Authenticate**.
-Brevo shows two records that look like this. Copy the exact values from Brevo, because they differ per account:
+One domain can have only one SPF record. This one covers both Dynadot mail and Brevo:
 
 ```
-mail._domainkey.yourdomain.com   TXT   k=rsa; p=MIGfMA0GCS...   (selector 1)
-brevo2._domainkey.yourdomain.com TXT   k=rsa; p=MIGfMA0GCS...   (selector 2)
+v=spf1 mx include:webhost-mail-out.dynadot.com include:spf.webhost.dynadot.com include:spf.brevo.com ~all
 ```
 
-Add both at Dynadot: **My Domains → Manage DNS → DNS Settings → Add Record**, type TXT, host = the part before `.yourdomain.com`.
-Wait for Brevo to show **Authenticated** (usually 15 minutes to 4 hours).
+If a TXT record that starts with `v=spf1` already exists, edit it instead of adding a second one.
+Brevo on a shared IP does not need the SPF include, but it does no harm and it helps if you send through Brevo's SMTP.
 
-### c. DMARC (TXT record named `_dmarc`)
+## 3. Brevo sending records
 
-```
-v=DMARC1; p=none; rua=mailto:support@yourdomain.com; adkim=s; aspf=s
-```
+Get the exact values from **Brevo → Senders, Domains & Dedicated IPs → Domains → your domain**. Brevo shows them in a copy box.
+The shapes are:
 
-Start with `p=none` and watch the reports for one or two weeks. Then change it to `p=quarantine`.
-`adkim=s; aspf=s` makes the From domain and the sending domain match strictly, which inboxes like.
+| Type | Name | Content | Proxy |
+| --- | --- | --- | --- |
+| TXT | `@` | `brevo-code:XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX` | — |
+| CNAME | `brevo1._domainkey` | `b1.yourdomain-com.dkim.brevo.com` | DNS only |
+| CNAME | `brevo2._domainkey` | `b2.yourdomain-com.dkim.brevo.com` | DNS only |
 
-### d. Reverse DNS and the sender address
+The `brevo-code` value comes from your Brevo account only. It proves you own the domain.
+In the DKIM targets, the domain appears with dashes in place of dots: `yourdomain-com`, not `yourdomain.com`.
+Older Brevo accounts show one DKIM TXT record at `mail._domainkey` instead of the two CNAMEs. Add what Brevo shows.
 
-- Send from a mailbox that exists on the domain, for example `notifications@yourdomain.com`. Brevo must show it as a **verified sender**.
-- Do not use `noreply@` in the visible From name if you want replies. Reply-To is already set to `BREVO_REPLY_TO`.
+## 4. DMARC (one TXT record)
 
-## 2. Cloudflare Pages variables
+| Type | Name | Content |
+| --- | --- | --- |
+| TXT | `_dmarc` | `v=DMARC1; p=none; rua=mailto:rua@dmarc.brevo.com; adkim=r; aspf=r` |
+
+Only one DMARC record per domain. Keep `p=none` for two weeks, then move to `p=quarantine`.
+
+## 5. Cloudflare Pages variables
 
 Set these for Production and Preview, then redeploy:
 
 ```env
 BREVO_API_KEY=...
-BREVO_SENDER_EMAIL=notifications@yourdomain.com   # must be verified in Brevo
+BREVO_SENDER_EMAIL=notifications@yourdomain.com   # must be a verified sender in Brevo
 BREVO_SENDER_NAME=Tesla Account Notifications
 BREVO_REPLY_TO=support@yourdomain.com             # optional; defaults to the sender
 ```
 
-## 3. Password reset and verification links (Firebase)
+Send from an address that exists on your own domain. A Gmail or Yahoo From address always lands in spam.
 
-Firebase Authentication sends these from `noreply@<project>.firebaseapp.com`. Inboxes often treat that domain as spam, and no DNS record on your domain can change it.
+## 6. Password reset and verification links (Firebase)
 
-To fix it, send those mails through your own mailbox:
+Firebase Authentication sends these from `noreply@<project>.firebaseapp.com`, and inboxes often call them spam. DNS on your domain cannot change that.
 
-1. Firebase console → **Authentication → Templates → SMTP** (or **Project settings → Email**).
+1. Firebase console → **Authentication → Templates** (or **Project settings → Email**).
 2. Add the Dynadot SMTP server, port 587, with a mailbox on your domain and its password.
-3. Set the sender name and address to that mailbox.
-4. Send a test reset to a Gmail address and check the inbox.
+3. Set the sender name and sender address to that mailbox.
+4. Send a test password reset and check the inbox.
 
-## 4. Ask receivers to trust you
+## 7. Check the result
 
-- Send the first few mails to real addresses that open and reply. Inbox providers learn from that.
-- In the webmail, mark these mails **Not spam** once. This also trains the filter.
-- Keep the first email short. Long HTML with many links is a spam signal; this handler sends short text-only style mail.
-
-## How to check a message
-
-Open a received mail → **Show original** (Gmail) or **View source**. Look for:
+Wait 15 minutes to 4 hours, then open a received mail → **Show original**. You want:
 
 ```
 SPF: PASS
@@ -85,4 +84,4 @@ DKIM: PASS
 DMARC: PASS
 ```
 
-If any line says FAIL or NONE, the DNS records in step 1 are still missing or wrong for that domain.
+Also click **Not spam** once in the webmail for these mails. That trains the filter.

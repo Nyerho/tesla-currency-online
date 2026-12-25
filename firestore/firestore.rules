@@ -2,7 +2,9 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    // ---------- helpers ----------
     function signedIn() { return request.auth != null; }
+
     function isGodAdmin() {
       return signedIn()
         && request.auth.uid == 'jHQtCQRqJeSRw2bRkrVGFjPTLkI3';
@@ -12,6 +14,7 @@ service cloud.firestore {
       return signedIn() && exists(adminDocument()) && get(adminDocument()).data.active == true;
     }
     function isAdmin() { return isGodAdmin() || isActiveAdmin(); }
+
     function ownsUserId(userId) { return signedIn() && request.auth.uid == userId; }
     function ownsExistingRecord() {
       return signedIn() && (resource.data.userId == request.auth.uid || resource.data.uid == request.auth.uid);
@@ -21,8 +24,11 @@ service cloud.firestore {
     }
     function withdrawalCodeDocument(withdrawalId) { return /databases/$(database)/documents/withdrawalCodes/$(withdrawalId); }
 
+    // ---------- administrators ----------
     match /admins/{adminId} {
-      allow read: if isAdmin();
+      // An administrator can always read their own document, so the admin panel
+      // can check the account instead of failing silently.
+      allow read: if isAdmin() || (signedIn() && adminId == request.auth.uid);
       allow create: if isGodAdmin() && adminId == request.auth.uid
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.active == true
@@ -31,6 +37,7 @@ service cloud.firestore {
       allow delete: if isGodAdmin() && adminId != request.auth.uid;
     }
 
+    // ---------- user profiles ----------
     match /users/{userId} {
       allow read: if isAdmin() || ownsUserId(userId);
       allow create: if isAdmin() || (ownsUserId(userId)
@@ -38,6 +45,7 @@ service cloud.firestore {
         && request.resource.data.role == 'user'
         && request.resource.data.status == 'active'
         && request.resource.data.kycStatus == 'pending');
+      // A user may edit their own profile, but not their role, status or KYC result.
       allow update: if isAdmin() || (ownsUserId(userId)
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.role == resource.data.role
@@ -46,17 +54,20 @@ service cloud.firestore {
       allow delete: if isGodAdmin();
     }
 
+    // ---------- investments ----------
     match /investments/{investmentId} {
       allow read: if isAdmin() || ownsExistingRecord();
       allow create, update, delete: if isAdmin();
     }
 
+    // ---------- deposits ----------
     match /deposits/{depositId} {
       allow read: if isAdmin() || ownsExistingRecord();
       allow create: if ownsNewRecord() && request.resource.data.status == 'pending';
       allow update, delete: if isAdmin();
     }
 
+    // ---------- withdrawals ----------
     match /withdrawals/{withdrawalId} {
       allow read: if isAdmin() || ownsExistingRecord();
       allow create: if ownsNewRecord() && request.resource.data.status == 'pending'
@@ -83,21 +94,26 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
+    // ---------- trades ----------
     match /trades/{tradeId} {
       allow read: if isAdmin() || ownsExistingRecord();
       allow create, update, delete: if isAdmin();
     }
 
+    // ---------- audit log (append only) ----------
     match /auditLogs/{logId} {
       allow read, create: if isAdmin();
       allow update, delete: if false;
     }
 
+    // ---------- site content (funding details, notices) ----------
     match /siteContent/{contentId} {
+      // Any signed-in user reads the funding details; only admins write them.
       allow read: if signedIn();
       allow create, update, delete: if isAdmin();
     }
 
+    // ---------- everything else is closed ----------
     match /{document=**} {
       allow read, write: if false;
     }
