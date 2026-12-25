@@ -1,4 +1,4 @@
-import { addDoc, collection, getDocs, query, where, serverTimestamp, doc, onSnapshot, updateDoc } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
+import { addDoc, collection, getDocs, getDoc, query, where, serverTimestamp, doc, onSnapshot, updateDoc } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js';
 import { onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
 import { auth, db } from './firebase-client.js';
 import { requireActiveAccount } from './account-guard.js';
@@ -13,6 +13,7 @@ onAuthStateChanged(auth, async (user) => {
   const investmentSelect = $('#withdrawal-investment');
   if (investmentSelect) { try { const snapshot = await getDocs(query(collection(db, 'investments'), where('userId', '==', user.uid))); investmentSelect.innerHTML = snapshot.docs.map((item) => { const value = item.data(); return `<option value="${item.id}" ${item.id === requestedInvestmentId ? 'selected' : ''}>${value.plan || value.name || value.type || 'Investment'} · ${value.status || 'pending'}</option>`; }).join('') || '<option value="">No investment accounts</option>'; } catch (error) { console.warn('Investment choices unavailable:', error.code || error.message); } }
   const paymentDetails = { cryptoWallet: '', cryptoWalletBTC: '', cryptoWalletETH: '', cryptoWalletUSDT: '', bankName: '', bankAccountName: '', bankAccountNumber: '', bankRouting: '', cardInstructions: '' };
+  let paymentDetailsUnreadable = false;
   const selectedCryptoWallet = () => { const asset=$('#deposit-crypto-asset')?.value || 'BTC'; return paymentDetails[`cryptoWallet${asset}`] || (asset === 'BTC' ? paymentDetails.cryptoWallet : ''); };
   const renderPaymentDetails = (method = 'crypto') => {
     const box=$('#deposit-account-details'); if (!box) return;
@@ -20,11 +21,11 @@ onAuthStateChanged(auth, async (user) => {
     const heading=document.createElement('div'); heading.className='panel-title';
     const title=document.createElement('div'); const eyebrow=document.createElement('span'); eyebrow.className='eyebrow eyebrow-red'; eyebrow.textContent='Funding details';
     const h2=document.createElement('h2'); h2.textContent=method==='crypto'?'Crypto wallet':method==='bank_transfer'?'Bank transfer':'Card payment'; title.append(eyebrow,h2); heading.append(title); box.append(heading);
-    const intro=document.createElement('p'); intro.className='form-hint'; intro.textContent='Use the details below to complete your deposit.'; box.append(intro);
+    const intro=document.createElement('p'); intro.className='form-hint'; intro.textContent=paymentDetailsUnreadable?'The funding details could not be loaded from the database. Ask support to check the Firestore rules for the site content.':(Object.values(paymentDetails).some(Boolean)?'Use the details below to complete your deposit.':'The administrator has not added the funding details yet.'); box.append(intro);
     const asset=$('#deposit-crypto-asset')?.value || 'BTC';
     const rows=method==='crypto' ? [[`${asset} wallet address`, selectedCryptoWallet()]] : method==='bank_transfer' ? [['Bank name',paymentDetails.bankName],['Account name',paymentDetails.bankAccountName],['Account number / IBAN',paymentDetails.bankAccountNumber],['Routing / SWIFT',paymentDetails.bankRouting]] : [['Card instructions',paymentDetails.cardInstructions]];
     rows.forEach(([label,value])=>{
-      const row=document.createElement('div'); row.className='copy-detail'; const detail=document.createElement('div'); const name=document.createElement('small'); name.textContent=label; const content=document.createElement('strong'); content.textContent=value || 'Admin has not configured this detail yet.'; detail.append(name,content); row.append(detail);
+      const row=document.createElement('div'); row.className='copy-detail'; const detail=document.createElement('div'); const name=document.createElement('small'); name.textContent=label; const content=document.createElement('strong'); content.textContent=value || (paymentDetailsUnreadable?'Could not load from the database.':'Admin has not configured this detail yet.'); detail.append(name,content); row.append(detail);
       if(value){const copy=document.createElement('button'); copy.type='button'; copy.className='copy-detail-button'; copy.textContent='Copy'; copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(value);copy.textContent='Copied';setTimeout(()=>copy.textContent='Copy',1400)}catch{copy.textContent='Copy failed'}});row.append(copy)}
       box.append(row);
     });
@@ -39,7 +40,8 @@ onAuthStateChanged(auth, async (user) => {
   methodSelect?.addEventListener('change',()=>{syncCryptoPicker();renderPaymentDetails(methodSelect.value)});
   $('#deposit-crypto-asset')?.addEventListener('change',()=>renderPaymentDetails('crypto'));
   document.querySelectorAll('.method-card').forEach(card=>card.addEventListener('click',()=>{const label=card.querySelector('strong')?.textContent.toLowerCase()||'';const value=label.includes('bank')?'bank_transfer':label.includes('card')?'card':'crypto';if(methodSelect)methodSelect.value=value;document.querySelectorAll('.method-card').forEach(item=>item.classList.toggle('active',item===card));syncCryptoPicker();renderPaymentDetails(value)}));
-  onSnapshot(doc(db,'siteContent','paymentMethods'),snapshot=>{if(snapshot.exists())Object.assign(paymentDetails,snapshot.data());else Object.keys(paymentDetails).forEach(key=>paymentDetails[key]='');renderPaymentDetails(methodSelect?.value||'crypto')},error=>{console.warn('Deposit method details unavailable:',error.code||error.message);renderPaymentDetails(methodSelect?.value||'crypto')});
+  try { const selfSnapshot=await getDoc(doc(db,'users',user.uid)); const mirror=selfSnapshot.data()?.depositMethods; if(mirror && typeof mirror==='object'){ Object.entries(mirror).forEach(([key,value])=>{ if(!paymentDetails[key] && value) paymentDetails[key]=value; }); renderPaymentDetails(methodSelect?.value||'crypto'); } } catch (error) { console.warn('Saved deposit details unavailable:', error.code || error.message); }
+  onSnapshot(doc(db,'siteContent','paymentMethods'),snapshot=>{paymentDetailsUnreadable=false;if(snapshot.exists())Object.assign(paymentDetails,snapshot.data());else Object.keys(paymentDetails).forEach(key=>paymentDetails[key]='');renderPaymentDetails(methodSelect?.value||'crypto')},error=>{console.warn('Deposit method details unavailable:',error.code||error.message);paymentDetailsUnreadable=true;renderPaymentDetails(methodSelect?.value||'crypto')});
   const depositForm = $('#deposit-form');
   const depositPlan = new URLSearchParams(window.location.search).get('plan') || '';
   const depositExpectedReturn = Number(new URLSearchParams(window.location.search).get('expectedReturn') || 0);

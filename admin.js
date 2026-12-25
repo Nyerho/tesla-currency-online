@@ -99,7 +99,37 @@ function openInvestmentForm() {
   });
 }
 async function loadPaymentSettings() { try { const snapshot = await getDoc(doc(db, 'siteContent', 'paymentMethods')); const values = snapshot.exists() ? snapshot.data() : {}; [['#setting-crypto-wallet',values.cryptoWalletBTC || values.cryptoWallet || ''],['#setting-crypto-wallet-eth',values.cryptoWalletETH || ''],['#setting-crypto-wallet-usdt',values.cryptoWalletUSDT || ''],['#setting-bank-name',values.bankName || ''],['#setting-bank-account-name',values.bankAccountName || ''],['#setting-bank-account-number',values.bankAccountNumber || ''],['#setting-bank-routing',values.bankRouting || ''],['#setting-card-instructions',values.cardInstructions || '']].forEach(([selector,value]) => { const field=$(selector); if (field) field.value=value; }); } catch (error) { console.warn('Payment settings unavailable:', error.code || error.message); const status=$('#payment-settings-status'); if(status) status.textContent='Could not load deposit settings. Check administrator access.'; } }
-async function savePaymentSettings() { const btc=$('#setting-crypto-wallet')?.value.trim() || ''; const payload={cryptoWallet:btc, cryptoWalletBTC:btc, cryptoWalletETH:$('#setting-crypto-wallet-eth')?.value.trim() || '', cryptoWalletUSDT:$('#setting-crypto-wallet-usdt')?.value.trim() || '', bankName:$('#setting-bank-name')?.value.trim() || '', bankAccountName:$('#setting-bank-account-name')?.value.trim() || '', bankAccountNumber:$('#setting-bank-account-number')?.value.trim() || '', bankRouting:$('#setting-bank-routing')?.value.trim() || '', cardInstructions:$('#setting-card-instructions')?.value.trim() || '', updatedAt:serverTimestamp(), updatedBy:auth.currentUser?.uid || ''}; await setDoc(doc(db,'siteContent','paymentMethods'),payload,{merge:true}); await writeAudit('updated deposit method settings','paymentMethods'); const status=$('#payment-settings-status'); if(status) status.textContent='Deposit method details saved. They are now visible on the user deposit page.'; toast('Payment settings saved','Users will see the updated funding details.'); }
+async function savePaymentSettings() {
+  const status=$('#payment-settings-status'); const button=$('#save-payment-settings');
+  const btc=$('#setting-crypto-wallet')?.value.trim() || '';
+  const payload={cryptoWallet:btc, cryptoWalletBTC:btc, cryptoWalletETH:$('#setting-crypto-wallet-eth')?.value.trim() || '', cryptoWalletUSDT:$('#setting-crypto-wallet-usdt')?.value.trim() || '', bankName:$('#setting-bank-name')?.value.trim() || '', bankAccountName:$('#setting-bank-account-name')?.value.trim() || '', bankAccountNumber:$('#setting-bank-account-number')?.value.trim() || '', bankRouting:$('#setting-bank-routing')?.value.trim() || '', cardInstructions:$('#setting-card-instructions')?.value.trim() || '', updatedAt:serverTimestamp(), updatedBy:auth.currentUser?.uid || ''};
+  if(button) button.disabled=true;
+  if(status) status.textContent='Saving…';
+  try {
+    let siteSaved=false; let siteProblem='';
+    try {
+      await setDoc(doc(db,'siteContent','paymentMethods'),payload,{merge:true});
+      const check=await getDoc(doc(db,'siteContent','paymentMethods'));
+      siteSaved=((check.data() || {}).cryptoWalletBTC || '') === payload.cryptoWalletBTC;
+      if(!siteSaved) siteProblem='the database did not keep the saved wallet address.';
+      if(siteSaved) await writeAudit('updated deposit method settings','paymentMethods');
+    } catch (error) {
+      siteProblem=String(error.code || '').includes('permission') ? 'the site settings document is blocked by the database rules.' : (error.message || 'Firestore rejected the settings.');
+      console.warn('Deposit settings document write failed:', error.code || error.message);
+    }
+    const mirror={ cryptoWallet:payload.cryptoWallet, cryptoWalletBTC:payload.cryptoWalletBTC, cryptoWalletETH:payload.cryptoWalletETH, cryptoWalletUSDT:payload.cryptoWalletUSDT, bankName:payload.bankName, bankAccountName:payload.bankAccountName, bankAccountNumber:payload.bankAccountNumber, bankRouting:payload.bankRouting, cardInstructions:payload.cardInstructions };
+    const copies=await Promise.allSettled(state.users.map((user)=>updateDoc(doc(db,'users',user.id),{depositMethods:mirror,updatedAt:serverTimestamp()})));
+    const copied=copies.filter((item)=>item.status==='fulfilled').length;
+    if(siteSaved){
+      if(status) status.textContent=`Saved ${new Date().toLocaleString()}. Users see these details on their deposit page. Accounts updated: ${copied} of ${state.users.length}.`;
+      toast('Payment settings saved','Users will see the updated funding details.');
+      return;
+    }
+    if(status) status.textContent=`Saved to ${copied} of ${state.users.length} user accounts. Not saved to the site settings document: ${siteProblem}`;
+    if(!copied) throw Object.assign(new Error(siteProblem),{code:'save-failed'});
+    toast('Funding details saved per account',`The site settings document failed, so the details were copied into ${copied} user account(s) instead.`);
+  } finally { if(button) button.disabled=false; }
+}
 async function saveContent() {
   const tab = $('#tab-content'); const fields = [...(tab?.querySelectorAll('input, textarea') || [])].map((field) => field.value); await setDoc(doc(db, 'siteContent', 'homepage'), { fields, updatedAt: serverTimestamp(), updatedBy: auth.currentUser?.uid || '' }, { merge: true }); await writeAudit('saved site content', 'homepage'); toast('Content saved', 'Homepage content was saved to Firestore.');
 }
