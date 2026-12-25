@@ -41,7 +41,10 @@ In **Cloudflare Pages → Settings → Variables and Secrets**, add these values
 BREVO_API_KEY=...          # Secret; paste the API key from Brevo
 BREVO_SENDER_EMAIL=...     # Verified sender address in Brevo
 BREVO_SENDER_NAME=...      # Optional; defaults to Tesla Account Notifications
+BREVO_REPLY_TO=...         # Optional; defaults to the sender address
 ```
+
+If the mails land in spam, follow [EMAIL-DELIVERY.md](EMAIL-DELIVERY.md). The sender domain needs SPF, DKIM and DMARC records at the DNS host (Dynadot).
 
 The function also uses the existing `FIREBASE_API_KEY` and `FIREBASE_PROJECT_ID` settings to validate Firebase ID tokens and look up authorized account records. After adding the Brevo values, redeploy the Pages site so the function can send mail. Before configuration, notification attempts safely return “Brevo is not configured yet”; they do not block sign-in or a transaction.
 

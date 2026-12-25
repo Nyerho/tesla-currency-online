@@ -87,8 +87,9 @@ function buildEmail(event, details, recipientName) {
       throw new Error('Unsupported notification type');
   }
 
-  const textContent = lines.join('\n\n');
-  const htmlContent = `<main style="font-family:Arial,sans-serif;max-width:600px;margin:auto;color:#161616;line-height:1.6"><h2>${escapeHtml(subject)}</h2>${lines.map((line) => `<p>${escapeHtml(line)}</p>`).join('')}<hr><small>This is an automated account notification. Please do not reply to this email.</small></main>`;
+  const footer = 'This is an automated account notification.';
+  const textContent = [...lines, footer].join('\n\n');
+  const htmlContent = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head><body style="margin:0;padding:0;background:#f4f4f4"><div style="display:none;max-height:0;overflow:hidden">${escapeHtml(lines[1] || subject)}</div><main style="font-family:Arial,Helvetica,sans-serif;max-width:600px;margin:0 auto;padding:24px;background:#ffffff;color:#161616;line-height:1.6"><h2 style="margin:0 0 16px;font-size:20px">${escapeHtml(subject)}</h2>${lines.map((line) => `<p style="margin:0 0 12px">${escapeHtml(line)}</p>`).join('')}<hr style="border:0;border-top:1px solid #e4e4e4;margin:24px 0 12px"><small style="color:#6b6b6b">${escapeHtml(footer)} You can reply to this email to reach support.</small></main></body></html>`;
   return { subject, textContent, htmlContent };
 }
 
@@ -180,7 +181,9 @@ export async function onRequestPost({ request, env }) {
       headers: { 'api-key': env.BREVO_API_KEY, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({
         sender: { email: env.BREVO_SENDER_EMAIL, name: env.BREVO_SENDER_NAME || 'Tesla Account Notifications' },
+        replyTo: { email: env.BREVO_REPLY_TO || env.BREVO_SENDER_EMAIL, name: env.BREVO_SENDER_NAME || 'Tesla Support' },
         to: [{ email: recipientEmail, ...(recipientName ? { name: recipientName } : {}) }],
+        headers: { 'X-Mailer': 'tesla-account-notifications' },
         subject: message.subject,
         htmlContent: message.htmlContent,
         textContent: message.textContent
