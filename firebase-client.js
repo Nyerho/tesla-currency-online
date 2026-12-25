@@ -23,15 +23,21 @@ const storage = getStorage(app);
 
 const formData = (form) => Object.fromEntries(new FormData(form).entries());
 const showMessage = (text, isError = false) => {
+  const form = document.querySelector('form');
   let el = document.querySelector('[data-firebase-message]');
   if (!el) {
     el = document.createElement('p');
     el.dataset.firebaseMessage = 'true';
+    el.setAttribute('role', 'alert');
     el.style.cssText = 'margin:12px 0;padding:10px 12px;border-radius:10px;background:#f6f3ee;color:#191919';
-    document.querySelector('form')?.prepend(el);
+    const submit = form?.querySelector('[type="submit"]');
+    if (submit?.parentNode) submit.parentNode.insertBefore(el, submit);
+    else if (form) form.prepend(el);
+    else document.body.prepend(el);
   }
   el.textContent = text;
   el.style.color = isError ? '#b3132b' : '#156b3a';
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
 };
 
 async function provisionUser(user, profile = {}) {
@@ -95,7 +101,12 @@ if (loginForm) {
     } catch (error) {
       if (submit) { submit.disabled = false; submit.textContent = 'Sign In'; }
       const code = error.code || '';
-      showMessage(code.includes('invalid-credential') || code.includes('wrong-password') ? 'Invalid email or password.' : error.message, true);
+      const text = code.includes('invalid-credential') || code.includes('wrong-password') || code.includes('user-not-found') ? 'Invalid email or password.'
+        : code.includes('too-many-requests') ? 'Too many attempts. Try again later.'
+        : code.includes('unauthorized-domain') ? 'This website address is not allowed to sign in. Contact support.'
+        : code.includes('network-request-failed') ? 'No internet connection. Check your network and try again.'
+        : error.message || 'Sign in failed. Please try again.';
+      showMessage(text, true);
     }
   });
 }
@@ -104,13 +115,19 @@ const registerForm = document.getElementById('registerForm');
 if (registerForm) {
   registerForm.addEventListener('submit', async (event) => {
     event.preventDefault();
+    const submit = registerForm.querySelector('[type="submit"]');
     const data = formData(registerForm);
     if (data.password !== data.password_confirmation) { showMessage('Passwords do not match.', true); return; }
+    if (submit) { submit.disabled = true; submit.textContent = 'Creating account…'; }
     let credential = null;
     try {
-      credential = await createUserWithEmailAndPassword(auth, data.email.trim(), data.password);
-      await updateProfile(credential.user, { displayName: data.username || '' });
-      await provisionUser(credential.user, data);
+      credential = await createUserWithEmailAndPassword(auth, (data.email || '').trim(), data.password);
+      try {
+        await updateProfile(credential.user, { displayName: data.username || '' });
+        await provisionUser(credential.user, data);
+      } catch (profileError) {
+        console.warn('Profile bootstrap deferred:', profileError.code || profileError.message);
+      }
       try {
         await sendEmailVerification(credential.user, { url: `${location.origin}/login.html` });
       } catch (verificationError) {
@@ -121,7 +138,16 @@ if (registerForm) {
     } catch (error) {
       try { if (auth.currentUser?.uid === credential?.user?.uid) await deleteUser(credential.user); } catch (rollbackError) { console.warn('Registration rollback failed:', rollbackError.code || rollbackError.message); }
       const code = error.code || '';
-      showMessage(code.includes('email-already-in-use') ? 'An account with this email already exists.' : error.message || 'Registration failed. Please try again.', true);
+      const text = code.includes('email-already-in-use') ? 'An account with this email already exists. Log in instead.'
+        : code.includes('weak-password') ? 'Use a password with at least 6 characters.'
+        : code.includes('invalid-email') ? 'Enter a valid email address.'
+        : code.includes('unauthorized-domain') ? 'This website address is not allowed to create accounts. Contact support.'
+        : code.includes('operation-not-allowed') ? 'Email sign-up is disabled for this project. Contact support.'
+        : code.includes('network-request-failed') ? 'No internet connection. Check your network and try again.'
+        : error.message || 'Registration failed. Please try again.';
+      showMessage(text, true);
+    } finally {
+      if (submit) { submit.disabled = false; submit.textContent = 'Register'; }
     }
   });
 }
